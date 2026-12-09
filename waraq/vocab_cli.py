@@ -16,7 +16,32 @@ Usage:
 """
 import argparse
 from waraq.insert import insert_vocab
-from waraq.store import get_conn, get_known_vocab
+from waraq.store import get_conn
+
+def get_known_vocab(conn, tag=None, before_date=None):
+        clauses, params = _build_filters(tag, before_date)
+
+        join_clauses = "JOIN vocab_tag vt ON vt.vocab_id = v.id" if tag is not None else ""
+        where_clauses = "WHERE " + " AND ".join(clauses) if clauses else ""
+
+        sql = f"""
+            SELECT *
+            FROM vocab v
+            {join_clauses}
+            {where_clauses}
+            ORDER BY v.date_learned
+            """
+
+        return conn.execute(sql, params).fetchall()
+
+def _build_filters(tag, before_date):
+    filters = [
+        (tag, "vt.tag = ?"),
+        (before_date, "v.date_learned < ?"),
+    ]
+    clauses = [frag for value, frag in filters if value is not None]
+    params = [value for value, frag in filters if value is not None]
+    return clauses, params
 
 def cmd_add(args, conn):
     tags = [t.strip() for t in (args.tags or "").split(",") if t.strip()]

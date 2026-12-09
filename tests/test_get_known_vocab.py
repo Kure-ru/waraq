@@ -1,7 +1,8 @@
 import pytest
 
-from waraq.store import get_conn, get_known_vocab
+from waraq.store import get_conn
 from waraq.insert import insert_vocab
+from waraq.vocab_cli import get_known_vocab
 
 @pytest.fixture
 def conn():

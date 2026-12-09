@@ -1,3 +1,5 @@
+import sqlite3
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS vocab (
     id              INTEGER PRIMARY KEY,
@@ -23,36 +25,46 @@ CREATE TABLE IF NOT EXISTS vocab_tag (
 );
 """
 
-import sqlite3
 
-def get_conn(db_path):
+def get_conn(db_path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path)
-    conn.execute("PRAGMA foreign_keys = ON;")
-    conn.executescript(SCHEMA)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.executescript(SCHEMA)
     return conn
 
-def _build_filters(tag, before_date):
-    filters = [
-        (tag, "vt.tag = ?"),
-        (before_date, "v.date_learned < ?"),
+
+def get_known_transliterations(
+    conn: sqlite3.Connection,
+    tag: str | None = None,
+    before_date: str | None = None,
+) -> list[str]:
+    sql = """
+        SELECT v.transliteration
+        FROM vocab AS v
+    """
+
+    conditions = [
+        "v.transliteration IS NOT NULL",
+        "TRIM(v.transliteration) != ''",
     ]
-    clauses = [frag for value, frag in filters if value is not None]
-    params = [value for value, frag in filters if value is not None]
-    return clauses, params
+    params = []
 
-def get_known_vocab(conn, tag=None, before_date=None):
-        clauses, params = _build_filters(tag, before_date)
+    if tag is not None:
+        sql += """
+            JOIN vocab_tag AS vt
+                ON vt.vocab_id = v.id
+        """
+        conditions.append("vt.tag = ?")
+        params.append(tag)
 
-        join_clauses = "JOIN vocab_tag vt ON vt.vocab_id = v.id" if tag is not None else ""
-        where_clauses = "WHERE " + " AND ".join(clauses) if clauses else ""
+    if before_date is not None:
+        conditions.append("v.date_learned < ?")
+        params.append(before_date)
 
-        sql = f"""
-            SELECT *
-            FROM vocab v
-            {join_clauses}
-            {where_clauses}
-            ORDER BY v.date_learned
-            """
+    sql += " WHERE " + " AND ".join(conditions)
+    sql += " ORDER BY v.date_learned, v.id"
 
-        return conn.execute(sql, params).fetchall()
+    rows = conn.execute(sql, params).fetchall()
+
+    return [row["transliteration"] for row in rows]
